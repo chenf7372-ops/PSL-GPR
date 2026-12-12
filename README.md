@@ -17,6 +17,8 @@ random seed. It prints diagnostic metrics and writes no files. The small ranks
 and short optimization budget keep the demonstration fast. The numbers are
 illustrative and cannot reproduce the engineering benchmarks.
 
+The synthetic example uses 128 posterior draws per condition. It computes the standard deviation with divisor M (ddof=0) and applies a numerical floor of 1e-12 in each output's units. Reference gain is computed by coherent summation of the area-weighted, detrended phase phasors. Predicted and projected gains use the quadratic approximation in Eq. (20). The gain discrepancy in Eq. (22) therefore includes both POD projection and gain approximation effects. The numerical equivalence checks in verify.py use the same quadratic gain formula for all three evaluation paths.
+
 ## Method and interfaces
 
 - **features.py** converts named arrays into mechanical and thermal feature

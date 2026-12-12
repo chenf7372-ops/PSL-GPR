@@ -6,7 +6,8 @@ from sklearn.exceptions import ConvergenceWarning
 
 from calibration import calibrate, grouped_oof, interval, winkler
 from model import fit_mechanical, fit_thermal
-from rf import direct, preproject, propagate
+from rf import (C_M_S, coherent_gain_db, direct, planar_fit, preproject,
+                propagate, scan_direction)
 
 METRICS = ("phase_rms_deg", "gain_loss_dB",
            "azimuth_pointing_error_deg", "elevation_pointing_error_deg")
@@ -33,6 +34,18 @@ def synthetic(seed=42):
         geometry, transport, gradient, uniform, alpha), mech, therm
 
 
+def reference_metrics(xy, w, fields, f_hz, az_deg, el_deg):
+    """Use coherent summation of detrended phases for the reference gain."""
+    result = direct(xy, w, fields, f_hz, az_deg, el_deg)
+    path_mm = (fields @ scan_direction(az_deg, el_deg)).T
+    residual_mm, _ = planar_fit(xy, w, path_mm)
+    phase_rad = (2 * np.pi * f_hz / C_M_S * 1e-3) * residual_mm
+    result["gain_loss_dB"] = np.array([
+        coherent_gain_db(phase, w) for phase in phase_rad.T
+    ])
+    return result
+
+
 def run():
     groups, xy, w, mechanical, thermal, m, t = synthetic()
     query = (4e9, 12., -7.)
@@ -55,10 +68,11 @@ def run():
         coeff = np.hstack((m[held].reshape(len(held), -1) @ fm.modal.modes.T,
                            t[held].reshape(len(held), -1) @ ft.modal.modes.T))
         proj = propagate(ops, coeff, *query)
-        truth = direct(xy, w, m[held] + t[held], *query)
+        truth = reference_metrics(xy, w, m[held] + t[held], *query)
         samples = np.stack([pred[k] for k in METRICS], axis=-1)
+        std = np.maximum(samples.std(axis=1, ddof=0), 1e-12)
         return (np.column_stack([truth[k] for k in METRICS]),
-                samples.mean(axis=1), samples.std(axis=1, ddof=1),
+                samples.mean(axis=1), std,
                 np.column_stack([proj[k] for k in METRICS]))
 
     train = np.flatnonzero(groups < 10)
