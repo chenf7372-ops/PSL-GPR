@@ -1,0 +1,21 @@
+# Keep only reviewed source files, statistics and documentation under version control.
+*
+!/.gitignore
+!/README.md
+!/requirements.txt
+!/features.py
+!/kernels.py
+!/model.py
+!/rf.py
+!/calibration.py
+!/run_example.py
+!/verify.py
+!/train_sample.py
+!/replay.py
+
+!/tables/
+!/tables/table8_splits.csv
+!/tables/table8_oof_quantiles.csv
+!/tables/table9_cases.csv
+!/tables/case_sums.csv
+!/tables/paired_by_training_set.csv
