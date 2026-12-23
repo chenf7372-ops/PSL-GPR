@@ -1,4 +1,4 @@
-# Keep only reviewed source files, statistics and documentation under version control.
+# Explicit publication allowlist.
 *
 !/.gitignore
 !/README.md
@@ -11,11 +11,12 @@
 !/run_example.py
 !/verify.py
 !/train_sample.py
+!/goal_selection.py
+!/goal_example.py
+!/verify_goal.py
+!/generate_sample.py
 !/replay.py
-
-!/tables/
-!/tables/table8_splits.csv
-!/tables/table8_oof_quantiles.csv
-!/tables/table9_cases.csv
-!/tables/case_sums.csv
-!/tables/paired_by_training_set.csv
+!/data/
+!/data/synthetic_sample.npz
+!/data/independent_elevation.csv
+!/data/repeated_split_mae.csv

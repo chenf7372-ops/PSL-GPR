@@ -9,7 +9,7 @@ from model import fit_mechanical, fit_thermal
 from rf import direct, preproject, propagate
 
 
-def evaluate(data):
+def evaluate(data, mechanical_rank=12, thermal_rank=18, maxiter=85):
     train = data["train"]
     groups = data["design"]
     if train.dtype != bool or groups.ndim != 1 or groups.shape != train.shape:
@@ -25,8 +25,8 @@ def evaluate(data):
     mech = (data["mechanical_structure"], data["loads"])
     therm = tuple(data[k] for k in ("thermal_structure", "transport", "gradient",
                                     "uniform", "expansion"))
-    fm = fit_mechanical(*(x[train] for x in mech), m[train], rank=12)
-    ft = fit_thermal(*(x[train] for x in therm), t[train], rank=18)
+    fm = fit_mechanical(*(x[train] for x in mech), m[train], rank=mechanical_rank, maxiter=maxiter)
+    ft = fit_thermal(*(x[train] for x in therm), t[train], rank=thermal_rank, maxiter=maxiter)
     cm, _ = fm.posterior(*(x[test] for x in mech))
     ct, _ = ft.posterior(*(x[test] for x in therm))
     coeff = np.column_stack((cm, ct))
@@ -52,6 +52,9 @@ def evaluate(data):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("sample", help="Numeric NPZ file following the documented schema")
+    parser.add_argument("--mechanical-rank", type=int, default=12)
+    parser.add_argument("--thermal-rank", type=int, default=18)
+    parser.add_argument("--maxiter", type=int, default=85)
     args = parser.parse_args()
     with np.load(args.sample, allow_pickle=False) as arrays, threadpool_limits(limits=1):
-        print(json.dumps(evaluate(dict(arrays)), indent=2, allow_nan=False))
+        print(json.dumps(evaluate(dict(arrays), args.mechanical_rank, args.thermal_rank, args.maxiter), indent=2, allow_nan=False))

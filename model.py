@@ -67,20 +67,37 @@ def rms_scale(values):
     return np.where(rms < 1e-12, 1.0, rms)
 
 
-def fit_modes(features, fields, rank, kernel, maxiter, seed):
+def zero_reference_pod(fields, rank):
+    """Return the uncentered POD rows and projected coefficients."""
     snapshots = np.asarray(fields, dtype=float)
-    if snapshots.ndim < 2 or len(snapshots) != len(features):
-        raise ValueError("Supply one displacement snapshot per input row.")
-    snapshots = snapshots.reshape(len(features), -1)
+    if snapshots.ndim < 2:
+        raise ValueError("Supply a snapshot matrix.")
+    snapshots = snapshots.reshape(len(snapshots), -1)
     if rank < 1 or rank > min(snapshots.shape):
         raise ValueError("The POD rank must fit the snapshot matrix.")
     eigvals, vectors = np.linalg.eigh(snapshots @ snapshots.T)
     order = np.argsort(eigvals)[-rank:][::-1]
-    if eigvals[order[-1]] <= np.finfo(float).eps * len(features) * eigvals[-1]:
+    if eigvals[order[-1]] <= np.finfo(float).eps * len(snapshots) * eigvals[-1]:
         raise ValueError("Requested rank exceeds the numerical snapshot rank.")
-    singular_values = np.sqrt(eigvals[order])
-    modes = (vectors[:, order].T @ snapshots) / singular_values[:, None]
-    coefficients = vectors[:, order] * singular_values
+    sv = np.sqrt(eigvals[order])
+    return (vectors[:, order].T @ snapshots) / sv[:, None], vectors[:, order] * sv
+
+
+def fit_modes(features, fields, rank, kernel, maxiter, seed, basis=None, dual=None):
+    snapshots = np.asarray(fields, dtype=float)
+    if snapshots.ndim < 2 or len(snapshots) != len(features):
+        raise ValueError("Supply one displacement snapshot per input row.")
+    snapshots = snapshots.reshape(len(features), -1)
+    if basis is None:
+        modes, coefficients = zero_reference_pod(snapshots, rank)
+    else:
+        modes = np.asarray(basis, dtype=float)
+        dual = modes if dual is None else np.asarray(dual, dtype=float)
+        if modes.shape != (rank, snapshots.shape[1]) or dual.shape != modes.shape:
+            raise ValueError("Reconstruction and dual rows must match the selected rank.")
+        if not np.allclose(dual @ modes.T, np.eye(rank), atol=1e-8, rtol=1e-8):
+            raise ValueError("The supplied bases must be biorthogonal.")
+        coefficients = snapshots @ dual.T
     scales = rms_scale(coefficients)
 
     def optimizer(objective, start, bounds):
@@ -94,7 +111,7 @@ def fit_modes(features, fields, rank, kernel, maxiter, seed):
     return ModalFit(modes, models, scales)
 
 
-def fit_mechanical(structure, loads, fields, *, rank=12, weighted=True, maxiter=85, seed=101):
+def fit_mechanical(structure, loads, fields, *, rank=12, weighted=True, maxiter=85, seed=101, basis=None, dual=None):
     """Fit the mechanical covariance with diagonal weights or one fitted equal weight."""
     scaler = StandardScaler().fit(structure)
     load_rms = rms_scale(loads)
@@ -104,11 +121,11 @@ def fit_mechanical(structure, loads, fields, *, rank=12, weighted=True, maxiter=
     kernel = (SliceRBF(0, ns, np.full(ns, 5.), (0.2, 1e4))
               * SliceWeightedLinear(ns, ns + nl, weights, (1e-7, 1e4))
               + WhiteKernel(1e-5, (1e-9, 0.2)))
-    return MechanicalFit(fit_modes(features, fields, rank, kernel, maxiter, seed), scaler, load_rms)
+    return MechanicalFit(fit_modes(features, fields, rank, kernel, maxiter, seed, basis, dual), scaler, load_rms)
 
 
 def fit_thermal(structure, transport, gradient, uniform, expansion, fields, *, rank=18,
-                gate_ratio=0.05, maxiter=75, seed=101):
+                gate_ratio=0.05, maxiter=75, seed=101, basis=None, dual=None):
     """Fit the gated thermal covariance. Thermal structure columns exclude Young's modulus."""
     uniform = np.asarray(uniform).reshape(-1, 1)
     alpha = np.asarray(expansion, dtype=float).reshape(-1)
@@ -136,5 +153,5 @@ def fit_thermal(structure, transport, gradient, uniform, expansion, fields, *, r
     expansion_ref = float(alpha.mean())
     shape = (len(alpha),) + (1,) * (np.ndim(fields) - 1)
     normalized_fields = fields / (alpha / expansion_ref).reshape(shape)
-    modal = fit_modes(features, normalized_fields, rank, kernel, maxiter, seed)
+    modal = fit_modes(features, normalized_fields, rank, kernel, maxiter, seed, basis, dual)
     return ThermalFit(modal, structure_scaler, transport_scaler, gradient_rms, uniform_rms, expansion_ref, tau)

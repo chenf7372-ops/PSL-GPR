@@ -1,85 +1,33 @@
-from collections import defaultdict
-from pathlib import Path
-import argparse
-import math
-
-parser = argparse.ArgumentParser(description="Recompute Tables 8, 9 and S20 from supplied summaries.")
-parser.add_argument("directory", type=Path)
-root = parser.parse_args().directory
-if not __debug__:
-    parser.error("Run without -O to enable consistency checks.")
-from statistics import mean, median, stdev
-from math import sqrt
+"""Replay aggregate statistics from the current manuscript (rounded table data)."""
 import csv
+import sys
+from pathlib import Path
+from statistics import mean, stdev
 
-def groups(name, keys):
-    result = defaultdict(list)
-    with (root / name).open(newline="") as stream:
-        for row in csv.DictReader(stream):
-            result[tuple(row[k] for k in keys)].append(row)
-    return result
 
-print("Table 8: coverage (%), SD (pp), width, Winkler")
-for key, rows in groups("table8_splits.csv", ["metric","method"]).items():
-    assert len({r["repeat"] for r in rows}) == len(rows) == 5
-    assert all(math.isclose(float(r["coverage"]),int(r["covered"])/int(r["n_test"])) for r in rows)
-    cov = [100*int(r["covered"])/int(r["n_test"]) for r in rows]
-    print(*key, round(mean(cov),1), round(stdev(cov),1),
-          *(format(mean(float(r[k]) for r in rows),".6g") for k in ["width","winkler"]))
+def rows(path):
+    with path.open(newline="",encoding="utf-8") as f:
+        return list(csv.DictReader(f))
 
-print("Table 9: baseline RMS, corrected RMS, median gain recovery, improved count")
-for key, rows in groups("table9_cases.csv", ["layout","method","bits"]).items():
-    if key[0] == "2_subarrays" and key[1:] != ("PSL-GPR", "8"):
-        continue
-    assert len({r["sample_id"] for r in rows}) == len(rows) == 118
-    gain = [float(r["gain_recovery_dB"]) for r in rows]
-    print(*key, *(round(sqrt(mean(float(r[k])**2 for r in rows)),3)
-          for k in ["baseline_phase_rms_deg","phase_rms_deg"]),round(median(gain),4),sum(v>1e-9 for v in gain))
 
-print("Gain calibration multiplier ranges")
-for key, values in groups("table8_oof_quantiles.csv", ["metric", "method"]).items():
-    if key[0] == "gain_loss_dB":
-        multipliers = [float(v["q"]) for v in values]
-        print(key[1], min(multipliers), max(multipliers))
-print("Table S20")
+def main(root):
+    for r in rows(root/"independent_elevation.csv"):
+        p,e,t=map(float,(r["projection_rms_udeg"],r["regression_rms_udeg"],r["prediction_rms_udeg"]))
+        gamma=(t*t-p*p-e*e)/(2*p*e)
+        assert -1 <= gamma <= 1
+        if r["rank"]=="30":
+            print(r["method"],f"rho={e/p:.2f}, gamma={gamma:.3f} (from rounded values)")
+    data=rows(root/"repeated_split_mae.csv")
+    for ds in ("I","II"):
+        subset=[x for x in data if x["dataset"]==ds]
+        for output in ("elevation_udeg","phase_mdeg"):
+            for stage in ("projection","prediction"):
+                g=[float(x[f"greedy_{stage}_{output}"]) for x in subset]
+                b=[float(x[f"balanced_{stage}_{output}"]) for x in subset]
+                diff=[v-u for u,v in zip(g,b)]
+                print(ds,stage,output,f"{mean(g):.2f} -> {mean(b):.2f}",
+                      f"paired mean/SD {mean(diff):.2f}/{stdev(diff):.2f}, wins={sum(d<0 for d in diff)}/5")
 
-with (root / "case_sums.csv").open(newline="", encoding="utf-8") as stream:
-    pairs = defaultdict(list)
-    for row in csv.DictReader(stream):
-        pairs[row["train_seed"]].append(row)
-with (root / "paired_by_training_set.csv").open(newline="", encoding="utf-8") as stream:
-    guide = {row["train_seed"]: row for row in csv.DictReader(stream)}
-assert set(pairs) == set(guide) and len(guide) == 10
-holdout = None
-reductions = []
-summary = defaultdict(list)
-for seed, rows in pairs.items():
-    ids = tuple((r["sample_id"], r["design_id"]) for r in rows)
-    assert len(ids) == 115 and len({design for _, design in ids}) == 18
-    if holdout is None:
-        holdout = ids
-    assert ids == holdout
-    for metric in ("total", "mechanical"):
-        denom = math.fsum(float(r[f"{metric}_energy"]) for r in rows)
-        errors = {}
-        for model in ("equal", "weighted"):
-            sse = math.fsum(float(r[f"{metric}_sse_{model}"]) for r in rows)
-            errors[model] = 100 * math.sqrt(sse / denom)
-        difference = errors["weighted"] - errors["equal"]
-        reduction = 100 * (1 - errors["weighted"] / errors["equal"])
-        for key, value in {
-            f"{metric}_equal_pct": errors["equal"],
-            f"{metric}_weighted_pct": errors["weighted"],
-            f"{metric}_weighted_minus_equal_pp": difference,
-            f"{metric}_relative_reduction_pct": reduction,
-        }.items():
-            assert math.isclose(value,float(guide[seed][key]),rel_tol=1e-11,abs_tol=1e-11), (seed,key)
-        summary[metric + " paired reduction (%)"].append(reduction)
-        if metric == "total":
-            for model, value in errors.items():
-                summary[model + " total error (%)"].append(value)
-            reductions.append(reduction)
-print(f"Verified {len(reductions)} training groups. Improvement: {sum(x>0 for x in reductions)}/10. Median reduction: {median(reductions):.1f}%.")
 
-for label, values in summary.items():
-    print(label, "min / median / max", *(round(v, 4) for v in [min(values), median(values), max(values)]))
+if __name__=="__main__":
+    main(Path(sys.argv[1] if len(sys.argv)>1 else "data"))
