@@ -55,4 +55,4 @@ The NPZ uses standard numeric arrays (no pickled objects):
 
 Use disjoint design groups, positive expansion, and compatible mesh topology. Fields are in millimetres, queries in Hz and degrees. Thermal structure excludes Young's modulus. The candidate basis is computed from training snapshots only, with thermal increments normalized by their training expansion ratio before POD and restored to physical units for mode-selection metrics. The selected reconstruction and dual rows are shared across conditions. For original POD subsets, the two bases coincide; for static balancing they are biorthogonal. All comparisons use the same queries and reference fields.
 
-This release does not include any confidential engineering data, solver inputs, actual mesh, trained parameters, or private paths.
+This release does not include any confidential engineering data, solver inputs, actual mesh, trained parameters.
