@@ -1,0 +1,4 @@
+rank,method,projection_mse_udeg2,regression_mse_udeg2,interaction_udeg2,prediction_mse_udeg2,prediction_mae_udeg
+30,joint_greedy,202.04,2595.90,-279.42,2518.52,35.65
+30,balanced_mapping,98.15,2604.35,-107.41,2595.09,36.39
+30,static_balancing,98.15,2683.52,152.73,2934.41,38.30
