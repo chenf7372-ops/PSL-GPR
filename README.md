@@ -1,6 +1,6 @@
 # PSL-GPR
 
-Reference implementation accompanying *Goal-oriented modal reduction for phased-array antennas using physics-structured Gaussian processes*.
+Reference implementation accompanying *Goal-oriented modal reduction and physics-structured learning for predicting beam pointing across phased-array designs*.
 
 This repository provides a portable implementation of zero-reference POD, physics-structured mechanical and thermal-increment GP regression, goal-oriented joint greedy mode selection, static balanced basis construction, reduced-space output evaluation, and grouped calibration.
 
@@ -33,7 +33,17 @@ The examples use a fixed-seed artificial 20-node grid with 30 conditions from 15
 
 ## Data
 
-The `data/` directory contains a synthetic NPZ archive and two small CSV summaries derived from supplementary Tables S8.5, S8.8 and S8.9. The CSV files contain only rounded aggregate errors for independent validation and repeated splits, not individual conditions, engineering inputs, design identifiers, FE snapshots, geometry, or model weights. Replaying them recomputes aggregate arithmetic; it does not regenerate the underlying engineering experiments. Full raw engineering datasets are not publicly available due to confidentiality.
+The data directory includes a synthetic NPZ archive and three rounded summaries.
+
+- [Independent elevation errors](data/independent_elevation.csv) cover 177 conditions on 25 independent Dataset I designs (Figs. 8 and 9). The file compares joint greedy selection with self-allocated static balancing using refitted predictors. Branch counts coincide at ranks 30 and 36. At ranks 20 and 24, the matched-count balanced results in Table S4 use different allocations.
+- [Rank-30 error decomposition](data/elevation_decomposition_rank30.csv) reports the 18/12 comparison in Table S6 and Fig. 9. The three routes are joint greedy selection, mapping 48 predictions to balanced coordinates, and direct refitting in balanced coordinates. Use the reported signed interaction for this comparison. Reconstructing it from rounded RMS values introduces rounding error. Independently rounded components can differ from the reported total by 0.01 squared microdegrees.
+- [Repeated splits](data/repeated_split_mae.csv) give five splits each for Dataset I at rank 30 and Dataset II at rank 20, two of the settings summarized in Table S7. Statistics calculated from rounded entries can differ slightly from those calculated before rounding.
+
+Units are microdegrees (udeg) for elevation, squared microdegrees (udeg2) for mean squares and interactions, and millidegrees (mdeg) for phase. The replay script checks aggregate arithmetic and uses Table S6 for rank-30 ratios and interactions when available. For joint greedy selection, the displayed RMS values give 3.59 after division, while the mean squares give 3.58 as in Fig. 9. The engineering inputs, design identifiers, FE fields, meshes and fitted models remain confidential.
+
+### Changes since v1.0.1
+
+The revised independent elevation summary updates eight prediction MAEs, four regression RMS errors and seven prediction RMS errors. Projection errors and the repeated split data are unchanged. The rank-30 decomposition is new. The replay script now reads the decomposition. Model code is unchanged.
 
 ```sh
 python -B generate_sample.py data/synthetic_sample.npz

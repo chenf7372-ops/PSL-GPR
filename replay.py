@@ -11,11 +11,22 @@ def rows(path):
 
 
 def main(root):
+    detail = root / "elevation_decomposition_rank30.csv"
+    if detail.exists():
+        for item in rows(detail):
+            p2, r2, cross, total = (float(item[k]) for k in (
+                "projection_mse_udeg2", "regression_mse_udeg2",
+                "interaction_udeg2", "prediction_mse_udeg2"))
+            if abs(p2 + r2 + cross - total) > 0.021:
+                raise ValueError("Inconsistent rounded decomposition for " + item["method"])
+            ratio = (r2 / p2) ** 0.5
+            interaction = cross / (2 * (p2 * r2) ** 0.5)
+            print(item["method"], f"rho={ratio:.2f}, gamma={interaction:.3f} (Table S6)")
     for r in rows(root/"independent_elevation.csv"):
         p,e,t=map(float,(r["projection_rms_udeg"],r["regression_rms_udeg"],r["prediction_rms_udeg"]))
         gamma=(t*t-p*p-e*e)/(2*p*e)
         assert -1 <= gamma <= 1
-        if r["rank"]=="30":
+        if r["rank"]=="30" and not detail.exists():
             print(r["method"],f"rho={e/p:.2f}, gamma={gamma:.3f} (from rounded values)")
     data=rows(root/"repeated_split_mae.csv")
     for ds in ("I","II"):
